@@ -1,0 +1,1858 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RunDock — Local-First Interactive Markdown Runbooks</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #f7f5f0;
+      --bg-rail: #efece4;
+      --bg-surface: #ffffff;
+      --bg-code: #161513;
+      --ink-primary: #1a1815;
+      --ink-secondary: #57524a;
+      --ink-muted: #706a61;
+      --line: #ddd8cc;
+      --line-strong: #c7c0b2;
+      --accent: #b45309;
+      --accent-soft: rgba(180, 83, 9, 0.10);
+      --done: #0f766e;
+      --done-soft: rgba(15, 118, 110, 0.10);
+    }
+    html.dark {
+      --bg-canvas: #121110;
+      --bg-rail: #171614;
+      --bg-surface: #1b1a18;
+      --bg-code: #0e0d0c;
+      --ink-primary: #edeae4;
+      --ink-secondary: #b5afa5;
+      --ink-muted: #8f887d;
+      --line: #2b2926;
+      --line-strong: #3d3934;
+      --accent: #e59a24;
+      --accent-soft: rgba(229, 154, 36, 0.14);
+      --done: #34d399;
+      --done-soft: rgba(52, 211, 153, 0.12);
+    }
+    html {
+      color-scheme: light dark;
+      caret-color: var(--accent);
+    }
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    ::selection {
+      background-color: var(--accent-soft);
+      color: var(--ink-primary);
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    a {
+      text-underline-offset: 3px;
+      text-decoration-thickness: 1px;
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+    .surface-canvas { background-color: var(--bg-canvas); }
+    .surface-rail { background-color: var(--bg-rail); }
+    .surface-panel { background-color: var(--bg-surface); }
+    .surface-code { background-color: var(--bg-code); }
+    .border-hairline { border-color: var(--line); }
+    .text-secondary { color: var(--ink-secondary); }
+    .text-muted { color: var(--ink-muted); }
+    .focus-ring-step {
+      background-color: var(--accent-soft) !important;
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .var-pill-filled {
+      color: var(--done);
+      border-bottom: 1.5px solid var(--done);
+      background-color: var(--done-soft);
+      padding: 0 3px;
+      border-radius: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .var-pill-empty {
+      color: var(--accent);
+      border-bottom: 1.5px dashed var(--accent);
+      background-color: var(--accent-soft);
+      padding: 0 3px;
+      border-radius: 2px;
+    }
+    .step-rail-line {
+      position: relative;
+    }
+    .step-rail-line::before {
+      content: "";
+      position: absolute;
+      left: 25px;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background-color: var(--line);
+      pointer-events: none;
+    }
+    .scrollbar-thin::-webkit-scrollbar { width: 7px; height: 7px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-6">
+    <div class="max-w-md w-full rounded-lg border-2 border-dashed border-amber-500 bg-[#181818] p-10 text-center text-white shadow-2xl">
+      <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-md bg-neutral-800 text-neutral-200">
+        <i data-lucide="upload-cloud" class="h-7 w-7"></i>
+      </div>
+      <h2 class="text-xl font-semibold">Drop your file to import</h2>
+      <p class="mt-2 text-sm text-neutral-300">Supports <code class="font-mono text-amber-300">.md</code> runbooks and <code class="font-mono text-amber-300">.rundock.json</code> state snapshots (max 2 MB).</p>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-hairline surface-rail">
+    <div class="flex h-14 items-center justify-between gap-2 px-3 sm:px-5">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="mobile-menu-btn" type="button" aria-label="Toggle runbook menu" class="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 dark:border-[#262626] hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          <i data-lucide="panel-left" class="h-4 w-4"></i>
+        </button>
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-neutral-300 dark:border-[#333333] bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950 font-mono text-xs font-bold">
+            r
+          </div>
+          <div class="min-w-0 flex items-baseline gap-2">
+            <span class="font-mono font-bold tracking-tight text-sm whitespace-nowrap">rundock</span>
+            <span class="hidden sm:inline text-[11px] font-mono text-neutral-500 dark:text-neutral-500 whitespace-nowrap">mit · local</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="hidden md:flex items-center rounded-lg bg-neutral-100 dark:bg-[#1e1e1e] p-0.5 border border-neutral-200 dark:border-[#303030]" role="tablist" aria-label="Workspace view mode">
+        <button data-mode="run" type="button" class="mode-btn px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap">Run</button>
+        <button data-mode="split" type="button" class="mode-btn px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap">Split</button>
+        <button data-mode="edit" type="button" class="mode-btn px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap">Markdown</button>
+      </div>
+
+      <!-- Right Actions -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="focus-mode-btn" type="button" title="Highlight next incomplete step" class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-[#303030] px-2.5 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 transition whitespace-nowrap">
+          <i data-lucide="crosshair" class="h-3.5 w-3.5"></i>
+          <span class="hidden sm:inline">Focus</span>
+        </button>
+        <button id="share-modal-btn" type="button" class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-neutral-100 dark:hover:bg-white dark:text-neutral-950 px-3 text-xs font-medium shadow-sm transition whitespace-nowrap">
+          <i data-lucide="share-2" class="h-3.5 w-3.5"></i>
+          <span class="hidden sm:inline">Share / Export</span>
+        </button>
+        <button id="theme-toggle-btn" type="button" aria-label="Toggle dark or light theme" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 dark:border-[#303030] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition">
+          <i data-lucide="sun" class="h-4 w-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="h-4 w-4 block dark:hidden"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Mode Bar -->
+    <div class="flex md:hidden items-center justify-center border-t border-neutral-200 dark:border-[#262626] px-3 py-1.5 bg-[#f6f5f2] dark:bg-[#141414]">
+      <div class="grid w-full grid-cols-3 rounded-lg bg-neutral-200/70 dark:bg-[#1e1e1e] p-0.5">
+        <button data-mode="run" type="button" class="mode-btn py-1 text-xs font-medium rounded-md transition">Run</button>
+        <button data-mode="split" type="button" class="mode-btn py-1 text-xs font-medium rounded-md transition">Split</button>
+        <button data-mode="edit" type="button" class="mode-btn py-1 text-xs font-medium rounded-md transition">Markdown</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Shell -->
+  <div class="flex flex-1 min-h-0 relative">
+
+    <!-- Sidebar Backdrop (mobile) -->
+    <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-black/50 backdrop-blur-xs hidden lg:hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 shrink-0 border-r border-hairline surface-rail flex flex-col transform -tranneutral-x-full lg:tranneutral-x-0 transition-transform duration-200 ease-out">
+      <div class="p-3 border-b border-neutral-200 dark:border-[#262626] flex items-center gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="h-3.5 w-3.5 text-neutral-400 absolute left-2.5 top-1/2 -tranneutral-y-1/2 pointer-events-none"></i>
+          <input id="template-search" type="text" placeholder="Search runbooks… (/)" autocomplete="off" class="w-full h-9 pl-8 pr-3 text-xs rounded-lg border border-neutral-200 dark:border-[#303030] bg-[#f6f5f2] dark:bg-[#0e0e0e] focus:outline-none focus:ring-2 focus:ring-neutral-400/60" />
+        </div>
+        <button id="close-sidebar-btn" type="button" aria-label="Close sidebar" class="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg border border-neutral-200 dark:border-[#303030]">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-5">
+        <!-- Starter Gallery -->
+        <div>
+          <div class="flex items-center justify-between px-1 mb-2">
+            <h2 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Starter Templates</h2>
+            <span id="template-count" class="text-[11px] text-neutral-400 font-mono">5</span>
+          </div>
+          <div id="starter-list" class="space-y-1"></div>
+        </div>
+
+        <!-- Custom Runbooks -->
+        <div>
+          <div class="flex items-center justify-between px-1 mb-2">
+            <h2 class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Your Runbooks</h2>
+            <button id="new-runbook-btn" type="button" class="text-[11px] font-medium text-neutral-900 dark:text-neutral-100 hover:underline flex items-center gap-0.5">
+              <i data-lucide="plus" class="h-3 w-3"></i> New
+            </button>
+          </div>
+          <div id="custom-list" class="space-y-1"></div>
+        </div>
+      </div>
+
+      <!-- Import Controls -->
+      <div class="p-3 border-t border-neutral-200 dark:border-[#262626] space-y-2 bg-[#f6f5f2] dark:bg-[#111111]">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="cursor-pointer inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-neutral-200 dark:border-[#303030] bg-white dark:bg-[#141414] hover:bg-neutral-50 dark:hover:bg-neutral-800 text-xs font-medium transition">
+            <i data-lucide="file-up" class="h-3.5 w-3.5"></i>
+            <span>Import File</span>
+            <input id="file-import-input" type="file" accept=".md,.markdown,.txt,.json" class="sr-only" />
+          </label>
+          <button id="paste-modal-btn" type="button" class="inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-neutral-200 dark:border-[#303030] bg-white dark:bg-[#141414] hover:bg-neutral-50 dark:hover:bg-neutral-800 text-xs font-medium transition">
+            <i data-lucide="clipboard-paste" class="h-3.5 w-3.5"></i>
+            <span>Paste MD</span>
+          </button>
+        </div>
+        <p class="text-[10px] text-neutral-500 dark:text-neutral-400 text-center">Stored locally in your browser · No backend</p>
+      </div>
+    </aside>
+
+    <!-- Workspace Area -->
+    <main class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Active Runbook Header & Progress -->
+      <section class="border-b border-hairline surface-canvas px-4 sm:px-7 py-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 id="active-title" class="text-lg sm:text-xl font-bold tracking-tight truncate">Open-Source Repo Release Checklist</h1>
+              <span id="active-source-badge" class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-neutral-100 text-indigo-700 dark:bg-[#1e1e1e] dark:text-amber-300 border border-neutral-300 dark:border-[#333333]">Template</span>
+            </div>
+            <p id="active-subtitle" class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">Ship clean releases with live variable substitution and step tracking.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 flex-wrap">
+            <button id="export-log-btn" type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-[#303030] bg-white dark:bg-[#141414] hover:bg-neutral-50 dark:hover:bg-neutral-800 px-2.5 text-xs font-medium transition">
+              <i data-lucide="file-check-2" class="h-3.5 w-3.5"></i>
+              <span>Export Log</span>
+            </button>
+            <button id="reset-progress-btn" type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-[#303030] bg-white dark:bg-[#141414] hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 dark:hover:border-rose-900 px-2.5 text-xs font-medium transition">
+              <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Overall Progress Bar -->
+        <div class="mt-3.5">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span id="progress-label" class="font-medium text-neutral-700 dark:text-neutral-300">0 of 0 steps completed</span>
+            <div class="flex items-center gap-3">
+              <span class="hidden sm:inline text-[11px] text-neutral-400"><kbd class="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-[#1e1e1e] border border-neutral-200 dark:border-[#303030] font-mono text-[10px]">Ctrl/⌘+Enter</kbd> complete next</span>
+              <span id="progress-pct" class="font-mono tabular font-semibold" style="color:var(--accent)">0%</span>
+            </div>
+          </div>
+          <div class="h-1 w-full rounded-none bg-neutral-200 dark:bg-[#1e1e1e] overflow-hidden">
+            <div id="progress-bar" class="h-full transition-all duration-300" style="width:0%;background:var(--accent)" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Variable Bar -->
+      <section id="variable-bar" class="border-b border-hairline surface-panel px-4 sm:px-7 py-3">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="braces" class="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400"></i>
+            <span class="text-xs font-semibold tracking-wide uppercase text-neutral-600 dark:text-neutral-300">Live Variables</span>
+            <span id="var-status-badge" class="text-[11px] font-mono tabular text-muted">0/0 set</span>
+          </div>
+          <button id="clear-vars-btn" type="button" class="text-[11px] text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 transition">Clear values</button>
+        </div>
+        <div id="variable-inputs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5"></div>
+      </section>
+
+      <!-- Content Panes (Run / Split / Edit) -->
+      <div id="workspace-grid" class="flex-1 min-h-0 flex flex-col lg:flex-row">
+        <!-- Raw Markdown Editor Pane -->
+        <section id="editor-pane" class="hidden flex-1 min-w-0 flex-col border-b lg:border-b-0 lg:border-r border-neutral-200 dark:border-[#262626] bg-[#f6f5f2] dark:bg-[#0e0e0e]">
+          <div class="flex items-center justify-between px-4 py-2 border-b border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#141414]">
+            <div class="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-neutral-300">
+              <i data-lucide="code-2" class="h-3.5 w-3.5"></i>
+              <span>Raw Markdown Source</span>
+            </div>
+            <span id="editor-stats" class="text-[11px] font-mono text-neutral-400">0 lines · 0 vars</span>
+          </div>
+          <textarea id="markdown-editor" spellcheck="false" class="flex-1 w-full min-h-[360px] lg:min-h-0 p-4 font-mono text-xs sm:text-sm leading-relaxed bg-transparent text-neutral-800 dark:text-neutral-100 focus:outline-none resize-none scrollbar-thin" placeholder="# My Runbook&#10;&#10;## Setup&#10;- [ ] Clone `{{REPO_NAME}}`&#10;```bash&#10;git clone https://github.com/org/{{REPO_NAME}}.git&#10;```"></textarea>
+        </section>
+
+        <!-- Interactive Runbook View Pane -->
+        <section id="run-pane" class="flex-1 min-w-0 overflow-y-auto scrollbar-thin p-4 sm:p-6">
+          <div id="runbook-sections" class="max-w-4xl mx-auto space-y-4"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Share / Export & Open Source Modal -->
+  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-lg border border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#141414] shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-[#262626]">
+        <div>
+          <h2 class="text-base font-bold">Share, Export & Open-Source Kit</h2>
+          <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">All exports happen locally in your browser. Zero tracking or secrets.</p>
+        </div>
+        <button data-close-modal="share-modal" type="button" class="h-8 w-8 inline-flex items-center justify-center rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto scrollbar-thin space-y-5">
+        <!-- Quick Downloads -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button id="download-md-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-neutral-900 dark:border-neutral-200 hover:bg-neutral-100/40 dark:hover:bg-indigo-950/20 transition text-left">
+            <i data-lucide="file-text" class="h-4 w-4 text-neutral-500 dark:text-neutral-400"></i>
+            <span class="text-xs font-semibold">Download .md</span>
+            <span class="text-[11px] text-neutral-500 dark:text-neutral-400">Raw template source</span>
+          </button>
+          <button id="download-json-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-neutral-900 dark:border-neutral-200 hover:bg-neutral-100/40 dark:hover:bg-indigo-950/20 transition text-left">
+            <i data-lucide="file-json" class="h-4 w-4 text-emerald-500"></i>
+            <span class="text-xs font-semibold">Snapshot .rundock.json</span>
+            <span class="text-[11px] text-neutral-500 dark:text-neutral-400">State + variables</span>
+          </button>
+          <button id="download-log-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-neutral-900 dark:border-neutral-200 hover:bg-neutral-100/40 dark:hover:bg-indigo-950/20 transition text-left">
+            <i data-lucide="clipboard-check" class="h-4 w-4 text-amber-500"></i>
+            <span class="text-xs font-semibold">Completed Log .md</span>
+            <span class="text-[11px] text-neutral-500 dark:text-neutral-400">Timestamped audit</span>
+          </button>
+        </div>
+
+        <!-- README Badge Snippet -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-semibold">README.md Badge Snippet</label>
+            <button id="copy-badge-btn" type="button" class="inline-flex items-center gap-1 text-xs font-medium text-neutral-900 dark:text-neutral-100 hover:underline">
+              <i data-lucide="copy" class="h-3.5 w-3.5"></i> Copy snippet
+            </button>
+          </div>
+          <pre id="badge-snippet-code" class="rounded-md bg-[#0b0b0b] text-neutral-100 p-3 text-xs font-mono overflow-x-auto border border-[#262626]"></pre>
+        </div>
+
+        <!-- CONTRIBUTING.md PR Guide -->
+        <div class="rounded-md border border-neutral-200 dark:border-[#303030] bg-[#f6f5f2] dark:bg-[#121212] p-4">
+          <div class="flex items-center gap-2 mb-2">
+            <i data-lucide="git-pull-request" class="h-4 w-4 text-neutral-500 dark:text-neutral-400"></i>
+            <h3 class="text-xs font-semibold">Contributing a Community Template (PR Guide)</h3>
+          </div>
+          <ol class="list-decimal list-inside space-y-1 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+            <li>Fork the repository and add a Markdown file under <code class="font-mono text-[11px] bg-neutral-200/70 dark:bg-[#1e1e1e] px-1 rounded">templates/your-slug.md</code>.</li>
+            <li>Use <code class="font-mono text-[11px] bg-neutral-200/70 dark:bg-[#1e1e1e] px-1 rounded">## Section</code> headers, <code class="font-mono text-[11px] bg-neutral-200/70 dark:bg-[#1e1e1e] px-1 rounded">- [ ] Step</code> tasks, and uppercase <code class="font-mono text-[11px] bg-neutral-200/70 dark:bg-[#1e1e1e] px-1 rounded">{{VARIABLE_NAME}}</code> tokens.</li>
+            <li>Verify zero secrets, API keys, tokens, or personal emails exist in the file.</li>
+            <li>Open a PR explaining who the runbook helps and include the MIT license header note.</li>
+          </ol>
+        </div>
+
+        <!-- Completed Log Preview -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-semibold">Execution Log Preview</label>
+            <button id="copy-log-btn" type="button" class="inline-flex items-center gap-1 text-xs font-medium text-neutral-900 dark:text-neutral-100 hover:underline">
+              <i data-lucide="copy" class="h-3.5 w-3.5"></i> Copy Markdown log
+            </button>
+          </div>
+          <pre id="log-preview-code" class="max-h-44 overflow-auto rounded-md bg-[#0b0b0b] text-emerald-300 p-3 text-[11px] font-mono border border-[#262626] scrollbar-thin"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paste Markdown Modal -->
+  <div id="paste-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-xl rounded-lg border border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#141414] shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-[#262626]">
+        <h2 class="text-base font-bold">Paste Markdown Runbook</h2>
+        <button data-close-modal="paste-modal" type="button" class="h-8 w-8 inline-flex items-center justify-center rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div>
+          <label for="paste-title-input" class="block text-xs font-medium mb-1">Runbook Title</label>
+          <input id="paste-title-input" type="text" placeholder="e.g., Weekly Backup Verification" class="w-full h-9 px-3 rounded-lg border border-neutral-200 dark:border-[#303030] bg-[#f6f5f2] dark:bg-[#0e0e0e] text-sm focus:outline-none focus:ring-2 focus:ring-neutral-400/60" />
+        </div>
+        <div>
+          <label for="paste-md-input" class="block text-xs font-medium mb-1">Markdown Content</label>
+          <textarea id="paste-md-input" rows="9" class="w-full p-3 rounded-lg border border-neutral-200 dark:border-[#303030] bg-[#f6f5f2] dark:bg-[#0e0e0e] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-neutral-400/60" placeholder="# Deploy {{APP_NAME}}&#10;&#10;## Pre-Flight&#10;- [ ] Confirm branch `{{BRANCH}}` is clean&#10;```bash&#10;git status && git checkout {{BRANCH}}&#10;```"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button data-close-modal="paste-modal" type="button" class="h-9 px-4 rounded-lg border border-neutral-200 dark:border-[#303030] text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800">Cancel</button>
+          <button id="confirm-paste-btn" type="button" class="h-9 px-4 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-neutral-100 dark:hover:bg-white dark:text-neutral-950 text-xs font-medium">Create Runbook</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Confirmation Modal -->
+  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+    <div class="w-full max-w-sm rounded-lg border border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#141414] shadow-2xl p-5">
+      <div class="flex items-start gap-3">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+          <i data-lucide="rotate-ccw" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <h2 class="text-sm font-bold">Reset checklist progress?</h2>
+          <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">This unchecks all completed steps and clears completion timestamps for the active runbook. Your variable values stay intact.</p>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button data-close-modal="reset-modal" type="button" class="h-9 px-3.5 rounded-lg border border-neutral-200 dark:border-[#303030] text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800">Cancel</button>
+        <button id="confirm-reset-btn" type="button" class="h-9 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium">Reset Progress</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'rundock_state_v1';
+      const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+      const VAR_REGEX = /\{\{\s*([^{}\n]+?)\s*\}\}/g;
+
+      // ---- Built-in Community Starter Gallery (5 Templates) ----
+      const STARTER_TEMPLATES = [
+        {
+          id: 'tpl-oss-release',
+          title: 'Open-Source Repo Release Checklist',
+          subtitle: 'Tag, verify, scan for secrets, and publish cleanly to GitHub.',
+          category: 'DevOps',
+          isStarter: true,
+          defaults: {
+            REPO_NAME: 'rundock',
+            VERSION: 'v1.0.0',
+            BRANCH: 'main',
+          },
+          markdown: `# Release Checklist for {{REPO_NAME}}
+
+## 1. Pre-Release Verification
+- [ ] Switch to \`{{BRANCH}}\` and pull the latest commits
+- [ ] Confirm working tree is clean and all unit tests pass
+- [ ] Review open PRs and verify changelog entries for {{VERSION}}
+\`\`\`bash
+git checkout {{BRANCH}} && git pull origin {{BRANCH}}
+git status
+npm test
+\`\`\`
+
+## 2. Security & Secret Hygiene
+- [ ] Scan staged files for accidental API keys, tokens, or credentials
+- [ ] Confirm \`.env\` is listed in \`.gitignore\` and never committed
+- [ ] Check dependencies for known advisories
+\`\`\`bash
+git grep -n -E "(sk-[a-zA-Z0-9]{16,}|ghp_[a-zA-Z0-9]{20,}|AKIA[0-9A-Z]{16})" || echo "No obvious secrets found"
+npm audit --audit-level=high
+\`\`\`
+
+## 3. Tag & Publish {{VERSION}}
+- [ ] Create an annotated release tag for \`{{VERSION}}\`
+- [ ] Push \`{{BRANCH}}\` and the new tag to GitHub
+- [ ] Draft GitHub Release notes referencing [{{REPO_NAME}} releases](https://github.com/your-org/{{REPO_NAME}}/releases)
+\`\`\`bash
+git tag -a {{VERSION}} -m "Release {{VERSION}}"
+git push origin {{BRANCH}} --tags
+\`\`\`
+`
+        },
+        {
+          id: 'tpl-laptop-setup',
+          title: 'New Laptop Dev Setup',
+          subtitle: 'Configure Git identity, SSH keys, shell, and core developer tools.',
+          category: 'Setup',
+          isStarter: true,
+          defaults: {
+            NAME: '',
+            EMAIL: '',
+            SHELL: 'zsh',
+          },
+          markdown: `# New Laptop Dev Setup for {{NAME}}
+
+## 1. Git & Identity
+- [ ] Set global Git username to \`{{NAME}}\`
+- [ ] Set global Git email to \`{{EMAIL}}\`
+- [ ] Enable sensible default branch naming and pull behavior
+\`\`\`bash
+git config --global user.name "{{NAME}}"
+git config --global user.email "{{EMAIL}}"
+git config --global init.defaultBranch main
+git config --global pull.rebase false
+\`\`\`
+
+## 2. SSH Key Generation
+- [ ] Generate a dedicated Ed25519 SSH key for GitHub
+- [ ] Copy the public key and add it to GitHub Settings
+\`\`\`bash
+ssh-keygen -t ed25519 -C "{{EMAIL}}"
+eval "$(ssh-agent -s)"
+ssh-add ~/.ssh/id_ed25519
+cat ~/.ssh/id_ed25519.pub
+\`\`\`
+
+## 3. Shell & Runtime Verification
+- [ ] Verify default shell is \`{{SHELL}}\`
+- [ ] Install Node LTS, Python 3, and GitHub CLI
+- [ ] Test SSH connection to GitHub
+\`\`\`bash
+echo "Active shell: {{SHELL}} ($SHELL)"
+node -v && python3 --version && git --version
+ssh -T git@github.com
+\`\`\`
+`
+        },
+        {
+          id: 'tpl-freelance-onboarding',
+          title: 'Freelance Client Onboarding',
+          subtitle: 'Kick off new client projects smoothly from contract to first milestone.',
+          category: 'Work',
+          isStarter: true,
+          defaults: {
+            CLIENT_NAME: 'Acme Studio',
+            PROJECT_TITLE: 'Design System Audit',
+            DUE_DATE: '2027-01-15',
+          },
+          markdown: `# Client Onboarding — {{CLIENT_NAME}}
+
+## 1. Paperwork & Kickoff
+- [ ] Send signed scope agreement for **{{PROJECT_TITLE}}**
+- [ ] Confirm kickoff deposit invoice has been sent to {{CLIENT_NAME}}
+- [ ] Record final delivery target date: \`{{DUE_DATE}}\`
+
+## 2. Access & Workspace Setup
+- [ ] Create shared project folder named \`{{CLIENT_NAME}} — {{PROJECT_TITLE}}\`
+  - [ ] Add repo, design files, and meeting notes subfolders
+- [ ] Send welcome email template below to {{CLIENT_NAME}}
+\`\`\`text
+Hi {{CLIENT_NAME}},
+
+Excited to kick off "{{PROJECT_TITLE}}"! I've set up our shared workspace and milestones targeting {{DUE_DATE}}. Please confirm repository/asset access whenever you're ready so we can start Day 1 smoothly.
+\`\`\`
+
+## 3. First Milestone Plan
+- [ ] Schedule 20-minute kickoff call with {{CLIENT_NAME}}
+- [ ] Document success criteria and handoff checklist for \`{{DUE_DATE}}\`
+`
+        },
+        {
+          id: 'tpl-incident-triage',
+          title: 'Production Incident Triage',
+          subtitle: 'Stabilize outages fast with structured comms, logs, and rollback steps.',
+          category: 'SRE',
+          isStarter: true,
+          defaults: {
+            SERVICE: 'api-gateway',
+            INCIDENT_ID: 'INC-204',
+            SLACK_CHANNEL: '#incident-ops',
+          },
+          markdown: `# Incident Triage: {{INCIDENT_ID}} ({{SERVICE}})
+
+## 1. Declare & Communicate
+- [ ] Post initial status update inside \`{{SLACK_CHANNEL}}\`
+- [ ] Assign an Incident Commander and Communications Lead
+\`\`\`text
+[{{INCIDENT_ID}}] Investigating elevated error rates on {{SERVICE}}.
+Next update in 15 minutes inside {{SLACK_CHANNEL}}.
+\`\`\`
+
+## 2. Diagnose {{SERVICE}}
+- [ ] Check recent deployments, config changes, and error spikes
+- [ ] Capture failing pod/service logs before restarting anything
+\`\`\`bash
+kubectl get pods -l app={{SERVICE}}
+kubectl logs -l app={{SERVICE}} --tail=150 --since=15m
+\`\`\`
+
+## 3. Mitigate & Follow Up
+- [ ] Roll back latest deployment if correlated with the regression
+- [ ] Confirm error rate returns to baseline for 10 consecutive minutes
+- [ ] Open a blameless postmortem doc referencing \`{{INCIDENT_ID}}\`
+\`\`\`bash
+kubectl rollout undo deployment/{{SERVICE}}
+kubectl rollout status deployment/{{SERVICE}}
+\`\`\`
+`
+        },
+        {
+          id: 'tpl-apartment-move',
+          title: 'Apartment Move / Life Admin Checklist',
+          subtitle: 'Keep address changes, utilities, and moving-day essentials organized.',
+          category: 'Life',
+          isStarter: true,
+          defaults: {
+            NEW_ADDRESS: '14 Cedar Street, Apt 4B',
+            MOVE_DATE: '2027-02-01',
+          },
+          markdown: `# Apartment Move Checklist ({{MOVE_DATE}})
+
+## 1. Two Weeks Before {{MOVE_DATE}}
+- [ ] Update postal forwarding address to **{{NEW_ADDRESS}}**
+- [ ] Schedule electricity, water, and internet transfer to \`{{NEW_ADDRESS}}\`
+- [ ] Confirm elevator booking or parking clearance for {{MOVE_DATE}}
+
+## 2. Packing & First-Night Bag
+- [ ] Label boxes by room with color tape and fragile markers
+- [ ] Pack an essentials bag (chargers, medications, toiletries, lease docs)
+- [ ] Take timestamped move-out photos of current unit for deposit records
+
+## 3. Move-In Day at {{NEW_ADDRESS}}
+- [ ] Photograph meter readings and any pre-existing scuffs before unpacking
+- [ ] Verify Wi-Fi router, locks, smoke detectors, and hot water
+- [ ] Save move-in confirmation note
+\`\`\`text
+Moved into {{NEW_ADDRESS}} on {{MOVE_DATE}}.
+Utilities confirmed, meter photos archived, and locks tested.
+\`\`\`
+`
+        }
+      ];
+
+      // ---- Security & Parsing Helpers ----
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function escapeRegExp(str) {
+        return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function sanitizeUrl(rawUrl) {
+        const trimmed = String(rawUrl ?? '').trim();
+        if (!trimmed) return '#';
+        if (trimmed.startsWith('#')) return trimmed;
+        try {
+          const parsed = new URL(trimmed);
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:') {
+            return parsed.href;
+          }
+        } catch (_err) {
+          return '#';
+        }
+        return '#';
+      }
+
+      function safeCopyText(text, onSuccess) {
+        const value = String(text ?? '');
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(value).then(() => onSuccess && onSuccess()).catch(() => {
+            fallbackCopy(value, onSuccess);
+          });
+        } else {
+          fallbackCopy(value, onSuccess);
+        }
+      }
+
+      function fallbackCopy(text, onSuccess) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (onSuccess) onSuccess();
+        } catch (_err) {
+          showToast('Copy failed — please copy manually.', 'error');
+        }
+      }
+
+      function extractVariables(markdown) {
+        const found = [];
+        const seen = new Set();
+        const text = String(markdown ?? '');
+        VAR_REGEX.lastIndex = 0;
+        let match;
+        while ((match = VAR_REGEX.exec(text)) !== null) {
+          const name = match[1].trim();
+          if (name && !seen.has(name)) {
+            seen.add(name);
+            found.push(name);
+          }
+        }
+        return found;
+      }
+
+      function interpolateRaw(text, vars) {
+        return String(text ?? '').replace(VAR_REGEX, (full, rawName) => {
+          const key = rawName.trim();
+          if (Object.prototype.hasOwnProperty.call(vars, key) && String(vars[key]).trim() !== '') {
+            return String(vars[key]);
+          }
+          return full;
+        });
+      }
+
+      function renderInlineMarkdown(text, vars, highlightVars) {
+        // Tokenize code spans, links, bold, and variables safely without XSS
+        const tokenPattern = /(`[^`]+`|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\{\{\s*([^{}\n]+?)\s*\}\})/g;
+        let result = '';
+        let lastIndex = 0;
+        let m;
+        while ((m = tokenPattern.exec(text)) !== null) {
+          if (m.index > lastIndex) {
+            result += escapeHtml(text.slice(lastIndex, m.index));
+          }
+          const full = m[0];
+          if (full.startsWith('`')) {
+            const inner = full.slice(1, -1);
+            const innerRendered = highlightVars
+              ? renderVariablesOnly(inner, vars)
+              : escapeHtml(interpolateRaw(inner, vars));
+            result += `<code class="px-1.5 py-0.5 rounded font-mono text-[0.85em] bg-neutral-100 dark:bg-[#1e1e1e] text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-[#303030]">${innerRendered}</code>`;
+          } else if (full.startsWith('[') && m[2] !== undefined && m[3] !== undefined) {
+            const label = renderVariablesOnly(m[2], vars);
+            const rawHref = interpolateRaw(m[3], vars);
+            const href = escapeHtml(sanitizeUrl(rawHref));
+            result += `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-neutral-900 dark:text-neutral-100 underline decoration-neutral-400 hover:decoration-neutral-100 break-all">${label}</a>`;
+          } else if (full.startsWith('**')) {
+            result += `<strong class="font-semibold text-neutral-900 dark:text-white">${renderVariablesOnly(m[4], vars)}</strong>`;
+          } else if (full.startsWith('{{')) {
+            result += renderVariablePill(m[5].trim(), vars);
+          }
+          lastIndex = tokenPattern.lastIndex;
+        }
+        if (lastIndex < text.length) {
+          result += escapeHtml(text.slice(lastIndex));
+        }
+        return result;
+      }
+
+      function renderVariablesOnly(text, vars) {
+        let out = '';
+        let last = 0;
+        VAR_REGEX.lastIndex = 0;
+        let m;
+        while ((m = VAR_REGEX.exec(text)) !== null) {
+          if (m.index > last) out += escapeHtml(text.slice(last, m.index));
+          out += renderVariablePill(m[1].trim(), vars);
+          last = VAR_REGEX.lastIndex;
+        }
+        if (last < text.length) out += escapeHtml(text.slice(last));
+        return out;
+      }
+
+      function renderVariablePill(name, vars) {
+        const val = vars[name];
+        if (val !== undefined && String(val).trim() !== '') {
+          return `<span class="var-pill-filled inline-flex items-center px-1.5 py-0.2 rounded font-mono text-[0.9em]" title="Variable: {{${escapeHtml(name)}}}">${escapeHtml(val)}</span>`;
+        }
+        return `<span class="var-pill-empty inline-flex items-center px-1.5 py-0.2 rounded font-mono text-[0.9em]" title="Set variable {{${escapeHtml(name)}}} above">{{${escapeHtml(name)}}}</span>`;
+      }
+
+      function parseRunbook(markdown) {
+        const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
+        let docTitle = '';
+        const sections = [];
+        let currentSection = null;
+        let inCode = false;
+        let codeLang = '';
+        let codeLines = [];
+        let stepCounter = 0;
+        let blockCounter = 0;
+
+        function ensureSection(title, level) {
+          if (!currentSection) {
+            currentSection = {
+              id: `sec-${sections.length}`,
+              title: title || 'Checklist',
+              level: level || 2,
+              items: [],
+            };
+            sections.push(currentSection);
+          }
+          return currentSection;
+        }
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+
+          // Fenced code blocks
+          if (/^\s*```/.test(line)) {
+            if (!inCode) {
+              inCode = true;
+              codeLang = line.replace(/^\s*```/, '').trim() || 'text';
+              codeLines = [];
+            } else {
+              inCode = false;
+              const sec = ensureSection('Checklist', 2);
+              sec.items.push({
+                type: 'code',
+                id: `code-${blockCounter++}`,
+                lang: codeLang,
+                raw: codeLines.join('\n'),
+              });
+              codeLines = [];
+              codeLang = '';
+            }
+            continue;
+          }
+
+          if (inCode) {
+            codeLines.push(line);
+            continue;
+          }
+
+          // Headings
+          const hMatch = line.match(/^(#{1,3})\s+(.+)$/);
+          if (hMatch) {
+            const level = hMatch[1].length;
+            const headingText = hMatch[2].trim();
+            if (level === 1 && !docTitle) {
+              docTitle = headingText;
+            } else {
+              currentSection = {
+                id: `sec-${sections.length}`,
+                title: headingText,
+                level,
+                items: [],
+              };
+              sections.push(currentSection);
+            }
+            continue;
+          }
+
+          // Task items (supports nested indentation)
+          const taskMatch = line.match(/^(\s*)[-*+]\s+\[([ xX])\]\s+(.+)$/);
+          if (taskMatch) {
+            const indentSpaces = taskMatch[1].replace(/\t/g, '  ').length;
+            const depth = Math.min(3, Math.floor(indentSpaces / 2));
+            const defaultChecked = taskMatch[2].toLowerCase() === 'x';
+            const sec = ensureSection('Checklist', 2);
+            sec.items.push({
+              type: 'task',
+              id: `step-${stepCounter++}`,
+              raw: taskMatch[3].trim(),
+              defaultChecked,
+              depth,
+            });
+            continue;
+          }
+
+          // Plain bullet items
+          const bulletMatch = line.match(/^(\s*)[-*+]\s+(.+)$/);
+          if (bulletMatch) {
+            const sec = ensureSection('Notes', 2);
+            sec.items.push({
+              type: 'bullet',
+              id: `bul-${blockCounter++}`,
+              raw: bulletMatch[2].trim(),
+            });
+            continue;
+          }
+
+          // Paragraph line
+          if (line.trim() !== '') {
+            const sec = ensureSection('Overview', 2);
+            sec.items.push({
+              type: 'text',
+              id: `txt-${blockCounter++}`,
+              raw: line.trim(),
+            });
+          }
+        }
+
+        // Unclosed code fence edge case
+        if (inCode && codeLines.length > 0) {
+          const sec = ensureSection('Checklist', 2);
+          sec.items.push({
+            type: 'code',
+            id: `code-${blockCounter++}`,
+            lang: codeLang,
+            raw: codeLines.join('\n'),
+          });
+        }
+
+        return {
+          title: docTitle || 'Untitled Runbook',
+          sections,
+          totalSteps: stepCounter,
+        };
+      }
+
+      // ---- App State & Persistence ----
+      function createDefaultState() {
+        const initVars = {};
+        const initChecks = {};
+        const initTimestamps = {};
+        STARTER_TEMPLATES.forEach((tpl) => {
+          initVars[tpl.id] = { ...(tpl.defaults || {}) };
+          initChecks[tpl.id] = {};
+          initTimestamps[tpl.id] = {};
+        });
+        return {
+          theme: 'dark',
+          mode: 'run',
+          focusMode: false,
+          activeId: STARTER_TEMPLATES[0].id,
+          search: '',
+          customRunbooks: [],
+          variablesById: initVars,
+          checksById: initChecks,
+          timestampsById: initTimestamps,
+          collapsedById: {},
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return createDefaultState();
+          const base = createDefaultState();
+          return {
+            ...base,
+            ...parsed,
+            customRunbooks: Array.isArray(parsed.customRunbooks) ? parsed.customRunbooks : [],
+            variablesById: { ...base.variablesById, ...(parsed.variablesById || {}) },
+            checksById: { ...base.checksById, ...(parsed.checksById || {}) },
+            timestampsById: { ...base.timestampsById, ...(parsed.timestampsById || {}) },
+            collapsedById: parsed.collapsedById && typeof parsed.collapsedById === 'object' ? parsed.collapsedById : {},
+          };
+        } catch (_err) {
+          return createDefaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (_err) {
+          // Gracefully ignore storage quota / privacy mode blocks
+        }
+      }
+
+      let state = loadState();
+      let copiedCodeMap = new Map();
+
+      function getAllRunbooks() {
+        return [...STARTER_TEMPLATES, ...state.customRunbooks];
+      }
+
+      function getActiveRunbook() {
+        const all = getAllRunbooks();
+        return all.find((r) => r.id === state.activeId) || all[0];
+      }
+
+      function getVarsFor(id) {
+        if (!state.variablesById[id]) state.variablesById[id] = {};
+        return state.variablesById[id];
+      }
+
+      function getChecksFor(id) {
+        if (!state.checksById[id]) state.checksById[id] = {};
+        return state.checksById[id];
+      }
+
+      function getTimestampsFor(id) {
+        if (!state.timestampsById[id]) state.timestampsById[id] = {};
+        return state.timestampsById[id];
+      }
+
+      function getCollapsedFor(id) {
+        if (!state.collapsedById[id]) state.collapsedById[id] = {};
+        return state.collapsedById[id];
+      }
+
+      function applyTheme() {
+        document.documentElement.classList.toggle('dark', state.theme === 'dark');
+      }
+
+      // ---- Toast Notifications ----
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        const colors = type === 'error'
+          ? 'bg-rose-600 text-white'
+          : type === 'success'
+            ? 'bg-emerald-600 text-white'
+            : 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900';
+        el.className = `pointer-events-auto rounded-md px-3.5 py-2.5 text-xs font-medium shadow-lg transition-all duration-200 ${colors}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(6px)';
+          setTimeout(() => el.remove(), 220);
+        }, 2200);
+      }
+
+      // ---- Rendering ----
+      function renderSidebar() {
+        const q = (state.search || '').trim().toLowerCase();
+        const starterList = document.getElementById('starter-list');
+        const customList = document.getElementById('custom-list');
+        const countEl = document.getElementById('template-count');
+
+        const filteredStarters = STARTER_TEMPLATES.filter((t) =>
+          !q || t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q) || t.subtitle.toLowerCase().includes(q)
+        );
+        countEl.textContent = String(filteredStarters.length);
+
+        starterList.innerHTML = filteredStarters.length
+          ? filteredStarters.map((tpl) => {
+              const active = tpl.id === state.activeId;
+              const parsed = parseRunbook(tpl.markdown);
+              const checks = getChecksFor(tpl.id);
+              const done = countCompleted(parsed, checks);
+              return `
+                <button type="button" data-select-id="${escapeHtml(tpl.id)}" class="w-full text-left rounded-md p-2.5 transition border ${
+                  active
+                    ? 'bg-neutral-100 border-neutral-300 dark:bg-[#1e1e1e] dark:border-[#3a3a3a] text-neutral-950 dark:text-white'
+                    : 'border-transparent hover:bg-neutral-100 dark:hover:bg-neutral-800/70'
+                }">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold truncate">${escapeHtml(tpl.title)}</span>
+                    <span class="text-[10px] font-mono shrink-0 ${done === parsed.totalSteps && parsed.totalSteps > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-400'}">${done}/${parsed.totalSteps}</span>
+                  </div>
+                  <div class="mt-0.5 flex items-center gap-1.5">
+                    <span class="text-[10px] font-medium px-1.5 py-0.2 rounded bg-neutral-200/70 dark:bg-[#1e1e1e] text-neutral-600 dark:text-neutral-400">${escapeHtml(tpl.category)}</span>
+                    <span class="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">${escapeHtml(tpl.subtitle)}</span>
+                  </div>
+                </button>`;
+            }).join('')
+          : `<p class="text-xs text-neutral-400 px-2 py-2">No templates match “${escapeHtml(q)}”.</p>`;
+
+        const filteredCustom = state.customRunbooks.filter((t) =>
+          !q || t.title.toLowerCase().includes(q)
+        );
+
+        customList.innerHTML = filteredCustom.length
+          ? filteredCustom.map((item) => {
+              const active = item.id === state.activeId;
+              const parsed = parseRunbook(item.markdown);
+              const checks = getChecksFor(item.id);
+              const done = countCompleted(parsed, checks);
+              return `
+                <div class="group flex items-center gap-1 rounded-md border ${
+                  active
+                    ? 'bg-neutral-100 border-neutral-300 dark:bg-[#1e1e1e] dark:border-[#3a3a3a]'
+                    : 'border-transparent hover:bg-neutral-100 dark:hover:bg-neutral-800/70'
+                }">
+                  <button type="button" data-select-id="${escapeHtml(item.id)}" class="flex-1 min-w-0 text-left p-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-semibold truncate">${escapeHtml(item.title)}</span>
+                      <span class="text-[10px] font-mono text-neutral-400 shrink-0">${done}/${parsed.totalSteps}</span>
+                    </div>
+                  </button>
+                  <button type="button" data-delete-id="${escapeHtml(item.id)}" aria-label="Delete runbook" class="mr-1.5 h-7 w-7 inline-flex items-center justify-center rounded-lg text-neutral-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-70 group-hover:opacity-100 transition">
+                    <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+                  </button>
+                </div>`;
+            }).join('')
+          : `<p class="text-[11px] text-neutral-400 px-2 py-1.5">No custom runbooks yet. Import a .md file or click New.</p>`;
+      }
+
+      function countCompleted(parsed, checks) {
+        let count = 0;
+        parsed.sections.forEach((sec) => {
+          sec.items.forEach((it) => {
+            if (it.type === 'task') {
+              const isChecked = Object.prototype.hasOwnProperty.call(checks, it.id)
+                ? Boolean(checks[it.id])
+                : it.defaultChecked;
+              if (isChecked) count++;
+            }
+          });
+        });
+        return count;
+      }
+
+      function findNextIncompleteStepId(parsed, checks) {
+        for (const sec of parsed.sections) {
+          for (const it of sec.items) {
+            if (it.type === 'task') {
+              const isChecked = Object.prototype.hasOwnProperty.call(checks, it.id)
+                ? Boolean(checks[it.id])
+                : it.defaultChecked;
+              if (!isChecked) return it.id;
+            }
+          }
+        }
+        return null;
+      }
+
+      function renderVariableBar(active, vars, varNames) {
+        const bar = document.getElementById('variable-bar');
+        const container = document.getElementById('variable-inputs');
+        const badge = document.getElementById('var-status-badge');
+
+        if (varNames.length === 0) {
+          bar.classList.add('hidden');
+          return;
+        }
+        bar.classList.remove('hidden');
+
+        const filledCount = varNames.filter((n) => String(vars[n] ?? '').trim() !== '').length;
+        badge.textContent = `${filledCount}/${varNames.length} set`;
+        badge.className = 'text-[11px] font-mono tabular';
+        badge.style.color = filledCount === varNames.length ? 'var(--done)' : 'var(--accent)';
+
+        // Preserve focus if user is currently typing in a variable input
+        const activeEl = document.activeElement;
+        const focusedVar = activeEl && activeEl.dataset ? activeEl.dataset.varInput : null;
+        const selStart = focusedVar ? activeEl.selectionStart : null;
+        const selEnd = focusedVar ? activeEl.selectionEnd : null;
+
+        container.innerHTML = varNames.map((name) => {
+          const val = vars[name] ?? '';
+          const isEmpty = String(val).trim() === '';
+          return `
+            <label class="flex flex-col gap-1">
+              <span class="flex items-center justify-between text-[11px] font-mono">
+                <span class="${isEmpty ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-neutral-600 dark:text-neutral-300'}">{{${escapeHtml(name)}}}</span>
+                ${isEmpty ? '<span class="text-[10px]" style="color:var(--accent)">unset</span>' : ''}
+              </span>
+              <input
+                type="text"
+                data-var-input="${escapeHtml(name)}"
+                value="${escapeHtml(val)}"
+                placeholder="Enter ${escapeHtml(name)}"
+                class="h-8 px-2.5 rounded-lg text-xs font-mono border transition focus:outline-none focus:ring-2 ${
+                  isEmpty
+                    ? 'border-amber-300 dark:border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20 focus:ring-amber-500/40'
+                    : 'border-neutral-300 dark:border-[#303030] bg-white dark:bg-[#141414] focus:ring-neutral-400/60'
+                }"
+              />
+            </label>`;
+        }).join('');
+
+        if (focusedVar) {
+          const matchInput = Array.from(container.querySelectorAll('input[data-var-input]'))
+            .find((el) => el.dataset.varInput === focusedVar);
+          if (matchInput) {
+            matchInput.focus();
+            if (selStart !== null && selEnd !== null) {
+              try { matchInput.setSelectionRange(selStart, selEnd); } catch (_err) {}
+            }
+          }
+        }
+      }
+
+      function renderWorkspaceModes() {
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          const active = btn.dataset.mode === state.mode;
+          btn.className = `mode-btn px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap ${
+            active
+              ? 'bg-white dark:bg-[#0e0e0e] text-neutral-900 dark:text-white shadow-xs'
+              : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+          }`;
+        });
+
+        const editorPane = document.getElementById('editor-pane');
+        const runPane = document.getElementById('run-pane');
+        if (state.mode === 'run') {
+          editorPane.classList.add('hidden');
+          editorPane.classList.remove('flex');
+          runPane.classList.remove('hidden');
+        } else if (state.mode === 'edit') {
+          editorPane.classList.remove('hidden');
+          editorPane.classList.add('flex');
+          runPane.classList.add('hidden');
+        } else {
+          editorPane.classList.remove('hidden');
+          editorPane.classList.add('flex');
+          runPane.classList.remove('hidden');
+        }
+
+        const focusBtn = document.getElementById('focus-mode-btn');
+        if (state.focusMode) {
+          focusBtn.className = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-900 dark:border-neutral-200 bg-neutral-100 text-indigo-700 dark:bg-neutral-900 dark:bg-neutral-100/20 dark:text-amber-300 px-2.5 text-xs font-medium transition whitespace-nowrap';
+        } else {
+          focusBtn.className = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-[#303030] px-2.5 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 transition whitespace-nowrap';
+        }
+      }
+
+      function renderRunbookContent() {
+        const active = getActiveRunbook();
+        const vars = getVarsFor(active.id);
+        const checks = getChecksFor(active.id);
+        const timestamps = getTimestampsFor(active.id);
+        const collapsed = getCollapsedFor(active.id);
+        const varNames = extractVariables(active.markdown);
+        const parsed = parseRunbook(active.markdown);
+
+        // Header metadata
+        document.getElementById('active-title').textContent = interpolateRaw(active.title, vars);
+        document.getElementById('active-subtitle').textContent = active.subtitle || 'Custom local runbook stored in your browser.';
+        document.getElementById('active-source-badge').textContent = active.isStarter ? (active.category || 'Template') : 'Custom';
+
+        // Overall progress
+        const completed = countCompleted(parsed, checks);
+        const total = parsed.totalSteps;
+        const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+        document.getElementById('progress-label').textContent = total > 0
+          ? `${completed} of ${total} steps completed${completed === total ? ' — All done!' : ''}`
+          : 'No checklist tasks detected yet';
+        document.getElementById('progress-pct').textContent = `${pct}%`;
+        document.getElementById('progress-bar').style.width = `${pct}%`;
+        document.getElementById('progress-bar').style.background = pct === 100 && total > 0 ? 'var(--done)' : 'var(--accent)';
+
+        // Editor sync (avoid resetting cursor while typing)
+        const editor = document.getElementById('markdown-editor');
+        if (document.activeElement !== editor) {
+          editor.value = active.markdown;
+        }
+        const lineCount = active.markdown.split('\n').length;
+        document.getElementById('editor-stats').textContent = `${lineCount} lines · ${varNames.length} vars`;
+
+        renderVariableBar(active, vars, varNames);
+
+        // Sections
+        const container = document.getElementById('runbook-sections');
+        const nextStepId = findNextIncompleteStepId(parsed, checks);
+
+        if (parsed.sections.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-lg border border-dashed border-neutral-300 dark:border-[#303030] p-10 text-center">
+              <i data-lucide="file-text" class="h-8 w-8 mx-auto text-neutral-400 mb-3"></i>
+              <h3 class="text-sm font-semibold">This runbook is empty</h3>
+              <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Switch to Markdown mode to add headings, <code class="font-mono">- [ ]</code> tasks, code blocks, and <code class="font-mono">{{VARIABLES}}</code>.</p>
+            </div>`;
+          return;
+        }
+
+        container.innerHTML = parsed.sections.map((sec) => {
+          const secTasks = sec.items.filter((it) => it.type === 'task');
+          const secDone = secTasks.filter((it) => (Object.prototype.hasOwnProperty.call(checks, it.id) ? Boolean(checks[it.id]) : it.defaultChecked)).length;
+          const secTotal = secTasks.length;
+          const secPct = secTotal > 0 ? Math.round((secDone / secTotal) * 100) : 0;
+          const isCollapsed = Boolean(collapsed[sec.id]);
+          const containsNext = secTasks.some((it) => it.id === nextStepId);
+          const dimSection = state.focusMode && nextStepId && !containsNext;
+
+          const itemsHtml = sec.items.map((item) => {
+            if (item.type === 'task') {
+              const checked = Object.prototype.hasOwnProperty.call(checks, item.id)
+                ? Boolean(checks[item.id])
+                : item.defaultChecked;
+              const ts = timestamps[item.id];
+              const isFocusTarget = state.focusMode && item.id === nextStepId;
+              const dimTask = state.focusMode && nextStepId && item.id !== nextStepId;
+              const indentClass = item.depth === 1 ? 'ml-6' : item.depth >= 2 ? 'ml-12' : '';
+
+              return `
+                <div data-step-card="${escapeHtml(item.id)}" class="${indentClass} relative flex items-start gap-3.5 px-4 py-3 border-b border-hairline last:border-b-0 transition ${
+                  isFocusTarget
+                    ? 'focus-ring-step'
+                    : checked
+                      ? 'bg-emerald-500/[0.04]'
+                      : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.02]'
+                } ${dimTask ? 'opacity-40' : ''}">
+                  <button type="button" data-toggle-step="${escapeHtml(item.id)}" aria-label="Toggle step completion" aria-pressed="${checked}" class="relative z-10 mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition ${
+                    checked
+                      ? 'bg-emerald-600 dark:bg-emerald-500 border-emerald-600 dark:border-emerald-500 text-white'
+                      : 'border-neutral-400 dark:border-[#4b4740] surface-panel hover:border-amber-500'
+                  }">
+                    ${checked ? '<i data-lucide="check" class="h-3 w-3 stroke-[3]"></i>' : ''}
+                  </button>
+                  <div class="min-w-0 flex-1 max-w-[72ch]">
+                    <div class="text-[14px] leading-[1.55] ${checked ? 'line-through text-muted' : ''}">
+                      ${renderInlineMarkdown(item.raw, vars, true)}
+                    </div>
+                    ${(isFocusTarget || (checked && ts)) ? `
+                      <div class="mt-0.5 flex items-center gap-3 text-[11px] font-mono tabular">
+                        ${isFocusTarget ? '<span style="color:var(--accent)">next</span>' : ''}
+                        ${checked && ts ? `<span style="color:var(--done)">done ${escapeHtml(new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}
+                      </div>` : ''}
+                  </div>
+                </div>`;
+            }
+
+            if (item.type === 'code') {
+              const interpolated = interpolateRaw(item.raw, vars);
+              const isCopied = copiedCodeMap.get(item.id) === true;
+              const dimCode = state.focusMode && nextStepId && !containsNext;
+              return `
+                <div class="surface-code border-b border-hairline last:border-b-0 ${dimCode ? 'opacity-40' : ''}">
+                  <div class="flex items-center justify-between px-4 py-1.5 border-b border-white/[0.07]">
+                    <span class="text-[10px] font-mono tracking-wider text-neutral-400">${escapeHtml(item.lang)}</span>
+                    <button type="button" data-copy-code="${escapeHtml(item.id)}" class="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-mono transition ${
+                      isCopied
+                        ? 'text-emerald-300 bg-emerald-500/15'
+                        : 'text-neutral-300 hover:text-white hover:bg-white/10'
+                    }">
+                      <i data-lucide="${isCopied ? 'check' : 'copy'}" class="h-3 w-3"></i>
+                      <span>${isCopied ? 'copied' : 'copy'}</span>
+                    </button>
+                  </div>
+                  <pre class="px-4 py-3 text-[12.5px] font-mono text-neutral-100 overflow-x-auto leading-[1.6] scrollbar-thin" data-code-raw="${escapeHtml(interpolated)}"><code>${renderVariablesOnly(item.raw, vars)}</code></pre>
+                </div>`;
+            }
+
+            if (item.type === 'bullet') {
+              return `<div class="flex items-start gap-2 text-sm text-neutral-600 dark:text-neutral-300 pl-2"><span class="text-neutral-500 dark:text-neutral-400 mt-1.5 h-1.5 w-1.5 rounded-full bg-neutral-900 dark:bg-neutral-100 shrink-0"></span><div class="min-w-0">${renderInlineMarkdown(item.raw, vars, true)}</div></div>`;
+            }
+
+            return `<p class="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">${renderInlineMarkdown(item.raw, vars, true)}</p>`;
+          }).join('');
+
+          return `
+            <article class="rounded-md border border-hairline surface-panel overflow-hidden transition ${dimSection ? 'opacity-45' : ''}">
+              <button type="button" data-toggle-section="${escapeHtml(sec.id)}" class="w-full flex items-center justify-between gap-3 px-4 py-3 text-left border-b border-hairline hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="h-3.5 w-3.5 text-muted shrink-0"></i>
+                  <h2 class="text-[14px] font-semibold tracking-tight truncate">${renderInlineMarkdown(sec.title, vars, true)}</h2>
+                </div>
+                ${secTotal > 0 ? `
+                  <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="hidden sm:block w-16 h-[3px] overflow-hidden" style="background:var(--line)">
+                      <div class="h-full transition-all duration-300" style="width:${secPct}%;background:${secDone === secTotal ? 'var(--done)' : 'var(--accent)'}"></div>
+                    </div>
+                    <span class="text-[11px] font-mono tabular ${secDone === secTotal ? 'font-semibold' : 'text-muted'}" style="${secDone === secTotal ? 'color:var(--done)' : ''}">${secDone}/${secTotal}</span>
+                  </div>
+                ` : ''}
+              </button>
+              ${isCollapsed ? '' : `<div class="step-rail-line">${itemsHtml}</div>`}
+            </article>`;
+        }).join('');
+      }
+
+      function renderAll() {
+        applyTheme();
+        renderWorkspaceModes();
+        renderSidebar();
+        renderRunbookContent();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      // ---- Export Helpers ----
+      function buildCompletedLogMarkdown() {
+        const active = getActiveRunbook();
+        const vars = getVarsFor(active.id);
+        const checks = getChecksFor(active.id);
+        const timestamps = getTimestampsFor(active.id);
+        const parsed = parseRunbook(active.markdown);
+        const varNames = extractVariables(active.markdown);
+        const now = new Date().toISOString();
+
+        const lines = [
+          `# RunDock Execution Log: ${interpolateRaw(active.title, vars)}`,
+          `- Generated: ${now}`,
+          `- Progress: ${countCompleted(parsed, checks)} / ${parsed.totalSteps} steps completed`,
+          ''
+        ];
+
+        if (varNames.length > 0) {
+          lines.push('## Variables');
+          varNames.forEach((n) => {
+            const val = String(vars[n] ?? '').trim();
+            lines.push(`- \`${n}\`: ${val ? `\`${val}\`` : '*(unset)*'}`);
+          });
+          lines.push('');
+        }
+
+        parsed.sections.forEach((sec) => {
+          const tasks = sec.items.filter((i) => i.type === 'task');
+          if (tasks.length === 0) return;
+          lines.push(`## ${interpolateRaw(sec.title, vars)}`);
+          tasks.forEach((t) => {
+            const checked = Object.prototype.hasOwnProperty.call(checks, t.id)
+              ? Boolean(checks[t.id])
+              : t.defaultChecked;
+            const ts = timestamps[t.id] ? ` _(completed ${timestamps[t.id]})_` : '';
+            lines.push(`- [${checked ? 'x' : ' '}] ${interpolateRaw(t.raw, vars)}${checked ? ts : ''}`);
+          });
+          lines.push('');
+        });
+
+        return lines.join('\n');
+      }
+
+      function buildBadgeSnippet() {
+        const active = getActiveRunbook();
+        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'runbook';
+        return `[![Run in RunDock](https://img.shields.io/badge/run_in-rundock-171717?style=flat-square&logo=markdown)](https://github.com/alxcvg12-wq/rundock#${slug})`;
+      }
+
+      function triggerDownload(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function openModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (id === 'share-modal') {
+          document.getElementById('badge-snippet-code').textContent = buildBadgeSnippet();
+          document.getElementById('log-preview-code').textContent = buildCompletedLogMarkdown();
+        }
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      function closeModal(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+
+      function toggleSidebarMobile(open) {
+        const sb = document.getElementById('sidebar');
+        const bd = document.getElementById('sidebar-backdrop');
+        if (open) {
+          sb.classList.remove('-tranneutral-x-full');
+          bd.classList.remove('hidden');
+        } else {
+          sb.classList.add('-tranneutral-x-full');
+          bd.classList.add('hidden');
+        }
+      }
+
+      function toggleStepById(stepId) {
+        const active = getActiveRunbook();
+        const parsed = parseRunbook(active.markdown);
+        const checks = getChecksFor(active.id);
+        const timestamps = getTimestampsFor(active.id);
+        let defaultVal = false;
+        for (const sec of parsed.sections) {
+          for (const it of sec.items) {
+            if (it.id === stepId) defaultVal = it.defaultChecked;
+          }
+        }
+        const current = Object.prototype.hasOwnProperty.call(checks, stepId) ? Boolean(checks[stepId]) : defaultVal;
+        const nextVal = !current;
+        checks[stepId] = nextVal;
+        if (nextVal) {
+          timestamps[stepId] = new Date().toISOString();
+        } else {
+          delete timestamps[stepId];
+        }
+        saveState();
+        renderAll();
+      }
+
+      function importRunbookFromText(name, content) {
+        const cleaned = String(name || 'Imported Runbook').replace(/\.(md|markdown|txt|json)$/i, '').trim() || 'Imported Runbook';
+        const trimmed = String(content || '').trim();
+        if (!trimmed) {
+          showToast('File appears empty.', 'error');
+          return;
+        }
+
+        // Check for .rundock.json state snapshot
+        if (trimmed.startsWith('{') && name.toLowerCase().endsWith('.json')) {
+          try {
+            const snap = JSON.parse(trimmed);
+            if (!snap || typeof snap.markdown !== 'string') {
+              throw new Error('Missing markdown field');
+            }
+            const id = `custom-${Date.now()}`;
+            state.customRunbooks.unshift({
+              id,
+              title: typeof snap.title === 'string' && snap.title.trim() ? snap.title.trim() : cleaned,
+              subtitle: 'Imported .rundock.json snapshot',
+              category: 'Custom',
+              isStarter: false,
+              markdown: snap.markdown,
+            });
+            state.variablesById[id] = snap.variables && typeof snap.variables === 'object' ? snap.variables : {};
+            state.checksById[id] = snap.checks && typeof snap.checks === 'object' ? snap.checks : {};
+            state.timestampsById[id] = snap.timestamps && typeof snap.timestamps === 'object' ? snap.timestamps : {};
+            state.activeId = id;
+            saveState();
+            renderAll();
+            showToast(`Imported snapshot "${cleaned}"`, 'success');
+            return;
+          } catch (_err) {
+            showToast('Invalid .rundock.json snapshot file.', 'error');
+            return;
+          }
+        }
+
+        const parsed = parseRunbook(trimmed);
+        const id = `custom-${Date.now()}`;
+        const title = parsed.title && parsed.title !== 'Untitled Runbook' ? parsed.title : cleaned;
+        state.customRunbooks.unshift({
+          id,
+          title,
+          subtitle: 'Imported Markdown runbook',
+          category: 'Custom',
+          isStarter: false,
+          markdown: trimmed,
+        });
+        state.activeId = id;
+        state.mode = 'run';
+        saveState();
+        renderAll();
+        showToast(`Imported "${title}"`, 'success');
+      }
+
+      function handleFileUpload(file) {
+        if (!file) return;
+        if (file.size > MAX_IMPORT_BYTES) {
+          showToast('File exceeds the 2 MB local import limit.', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => importRunbookFromText(file.name, String(reader.result || ''));
+        reader.onerror = () => showToast('Could not read file.', 'error');
+        reader.readAsText(file);
+      }
+
+      // ---- Event Wiring ----
+      document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('focus-mode-btn').addEventListener('click', () => {
+        state.focusMode = !state.focusMode;
+        saveState();
+        renderAll();
+        showToast(state.focusMode ? 'Focus Mode enabled — next step highlighted' : 'Focus Mode turned off');
+      });
+
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          saveState();
+          renderAll();
+        });
+      });
+
+      document.getElementById('mobile-menu-btn').addEventListener('click', () => toggleSidebarMobile(true));
+      document.getElementById('close-sidebar-btn').addEventListener('click', () => toggleSidebarMobile(false));
+      document.getElementById('sidebar-backdrop').addEventListener('click', () => toggleSidebarMobile(false));
+
+      document.getElementById('template-search').addEventListener('input', (e) => {
+        state.search = e.target.value;
+        renderSidebar();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+      });
+
+      document.getElementById('sidebar').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-delete-id]');
+        if (delBtn) {
+          const id = delBtn.dataset.deleteId;
+          state.customRunbooks = state.customRunbooks.filter((r) => r.id !== id);
+          if (state.activeId === id) {
+            state.activeId = STARTER_TEMPLATES[0].id;
+          }
+          saveState();
+          renderAll();
+          showToast('Deleted custom runbook');
+          return;
+        }
+        const selBtn = e.target.closest('[data-select-id]');
+        if (selBtn) {
+          state.activeId = selBtn.dataset.selectId;
+          saveState();
+          renderAll();
+          toggleSidebarMobile(false);
+        }
+      });
+
+      document.getElementById('new-runbook-btn').addEventListener('click', () => {
+        const id = `custom-${Date.now()}`;
+        state.customRunbooks.unshift({
+          id,
+          title: 'New Custom Runbook',
+          subtitle: 'Edit the Markdown to add steps and {{VARIABLES}}.',
+          category: 'Custom',
+          isStarter: false,
+          markdown: `# New Custom Runbook\n\n## 1. Setup\n- [ ] Configure \`{{PROJECT_NAME}}\` in your workspace\n\`\`\`bash\necho "Ready to run {{PROJECT_NAME}}"\n\`\`\`\n`,
+        });
+        state.activeId = id;
+        state.mode = 'split';
+        saveState();
+        renderAll();
+        showToast('Created new runbook');
+      });
+
+      document.getElementById('variable-inputs').addEventListener('input', (e) => {
+        const varName = e.target && e.target.dataset ? e.target.dataset.varInput : null;
+        if (!varName) return;
+        const active = getActiveRunbook();
+        const vars = getVarsFor(active.id);
+        vars[varName] = e.target.value;
+        saveState();
+        renderRunbookContent();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+      });
+
+      document.getElementById('clear-vars-btn').addEventListener('click', () => {
+        const active = getActiveRunbook();
+        state.variablesById[active.id] = {};
+        saveState();
+        renderAll();
+        showToast('Cleared variable values');
+      });
+
+      document.getElementById('markdown-editor').addEventListener('input', (e) => {
+        const active = getActiveRunbook();
+        if (active.isStarter) {
+          // Fork starter template automatically into custom runbook when edited
+          const id = `custom-${Date.now()}`;
+          const newDoc = {
+            id,
+            title: `${active.title} (Edited)`,
+            subtitle: 'Customized local copy',
+            category: 'Custom',
+            isStarter: false,
+            markdown: e.target.value,
+          };
+          state.customRunbooks.unshift(newDoc);
+          state.variablesById[id] = { ...getVarsFor(active.id) };
+          state.checksById[id] = { ...getChecksFor(active.id) };
+          state.timestampsById[id] = { ...getTimestampsFor(active.id) };
+          state.activeId = id;
+          saveState();
+          renderSidebar();
+          renderRunbookContent();
+          if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+          showToast('Forked template into Your Runbooks for editing');
+        } else {
+          active.markdown = e.target.value;
+          const parsed = parseRunbook(active.markdown);
+          if (parsed.title && parsed.title !== 'Untitled Runbook') {
+            active.title = parsed.title;
+          }
+          saveState();
+          renderSidebar();
+          renderRunbookContent();
+          if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+        }
+      });
+
+      document.getElementById('runbook-sections').addEventListener('click', (e) => {
+        const stepBtn = e.target.closest('[data-toggle-step]');
+        if (stepBtn) {
+          toggleStepById(stepBtn.dataset.toggleStep);
+          return;
+        }
+        const secBtn = e.target.closest('[data-toggle-section]');
+        if (secBtn) {
+          const active = getActiveRunbook();
+          const collapsed = getCollapsedFor(active.id);
+          const secId = secBtn.dataset.toggleSection;
+          collapsed[secId] = !collapsed[secId];
+          saveState();
+          renderAll();
+          return;
+        }
+        const copyBtn = e.target.closest('[data-copy-code]');
+        if (copyBtn) {
+          const codeId = copyBtn.dataset.copyCode;
+          const wrapper = copyBtn.closest('div.rounded-md');
+          const pre = wrapper ? wrapper.querySelector('pre[data-code-raw]') : null;
+          const textToCopy = pre ? pre.getAttribute('data-code-raw') : '';
+          safeCopyText(textToCopy, () => {
+            copiedCodeMap.set(codeId, true);
+            renderRunbookContent();
+            if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+            showToast('Copied interpolated command!', 'success');
+            setTimeout(() => {
+              copiedCodeMap.delete(codeId);
+              renderRunbookContent();
+              if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+            }, 1600);
+          });
+        }
+      });
+
+      document.getElementById('share-modal-btn').addEventListener('click', () => openModal('share-modal'));
+      document.getElementById('export-log-btn').addEventListener('click', () => openModal('share-modal'));
+      document.getElementById('paste-modal-btn').addEventListener('click', () => openModal('paste-modal'));
+      document.getElementById('reset-progress-btn').addEventListener('click', () => openModal('reset-modal'));
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+      });
+
+      document.getElementById('confirm-reset-btn').addEventListener('click', () => {
+        const active = getActiveRunbook();
+        state.checksById[active.id] = {};
+        state.timestampsById[active.id] = {};
+        saveState();
+        closeModal('reset-modal');
+        renderAll();
+        showToast('Checklist progress reset');
+      });
+
+      document.getElementById('confirm-paste-btn').addEventListener('click', () => {
+        const title = document.getElementById('paste-title-input').value.trim();
+        const md = document.getElementById('paste-md-input').value;
+        if (!md.trim()) {
+          showToast('Paste some Markdown content first.', 'error');
+          return;
+        }
+        importRunbookFromText(title || 'Pasted Runbook', md);
+        document.getElementById('paste-title-input').value = '';
+        document.getElementById('paste-md-input').value = '';
+        closeModal('paste-modal');
+      });
+
+      document.getElementById('file-import-input').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleFileUpload(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('download-md-btn').addEventListener('click', () => {
+        const active = getActiveRunbook();
+        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'runbook';
+        triggerDownload(`${slug}.md`, active.markdown, 'text/markdown;charset=utf-8');
+        showToast(`Downloaded ${slug}.md`, 'success');
+      });
+
+      document.getElementById('download-json-btn').addEventListener('click', () => {
+        const active = getActiveRunbook();
+        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'runbook';
+        const payload = JSON.stringify({
+          schema: 'rundock.snapshot.v1',
+          exportedAt: new Date().toISOString(),
+          title: active.title,
+          markdown: active.markdown,
+          variables: getVarsFor(active.id),
+          checks: getChecksFor(active.id),
+          timestamps: getTimestampsFor(active.id),
+        }, null, 2);
+        triggerDownload(`${slug}.rundock.json`, payload, 'application/json;charset=utf-8');
+        showToast(`Downloaded ${slug}.rundock.json`, 'success');
+      });
+
+      document.getElementById('download-log-btn').addEventListener('click', () => {
+        const active = getActiveRunbook();
+        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'runbook';
+        triggerDownload(`${slug}-completed-log.md`, buildCompletedLogMarkdown(), 'text/markdown;charset=utf-8');
+        showToast('Downloaded completed execution log', 'success');
+      });
+
+      document.getElementById('copy-badge-btn').addEventListener('click', () => {
+        safeCopyText(buildBadgeSnippet(), () => showToast('Copied README badge snippet!', 'success'));
+      });
+
+      document.getElementById('copy-log-btn').addEventListener('click', () => {
+        safeCopyText(buildCompletedLogMarkdown(), () => showToast('Copied Markdown execution log!', 'success'));
+      });
+
+      // Drag & Drop File Import
+      let dragDepth = 0;
+      const dropOverlay = document.getElementById('drop-overlay');
+      window.addEventListener('dragenter', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+          dragDepth++;
+          dropOverlay.classList.remove('hidden');
+          dropOverlay.classList.add('flex');
+        }
+      });
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+      window.addEventListener('dragleave', () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          dropOverlay.classList.add('hidden');
+          dropOverlay.classList.remove('flex');
+        }
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        dropOverlay.classList.add('hidden');
+        dropOverlay.classList.remove('flex');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleFileUpload(file);
+      });
+
+      // Keyboard Shortcuts: "/" search, "Cmd/Ctrl+Enter" toggle next step, "Escape" close modals
+      window.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        const isTyping = tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable);
+
+        if (e.key === 'Escape') {
+          ['share-modal', 'paste-modal', 'reset-modal'].forEach(closeModal);
+          if (document.activeElement === document.getElementById('template-search')) {
+            document.getElementById('template-search').blur();
+          }
+          return;
+        }
+
+        if (e.key === '/' && !isTyping) {
+          e.preventDefault();
+          const searchEl = document.getElementById('template-search');
+          toggleSidebarMobile(true);
+          searchEl.focus();
+          return;
+        }
+
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault();
+          const active = getActiveRunbook();
+          const parsed = parseRunbook(active.markdown);
+          const checks = getChecksFor(active.id);
+          const nextId = findNextIncompleteStepId(parsed, checks);
+          if (nextId) {
+            toggleStepById(nextId);
+            showToast('Marked next step complete', 'success');
+          } else {
+            showToast('All steps already completed!');
+          }
+        }
+      });
+
+      // Initialize
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
