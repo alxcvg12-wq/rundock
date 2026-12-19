@@ -127,6 +127,12 @@
     .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
     .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
     .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    @media print {
+      header, #sidebar, #sidebar-backdrop, #editor-pane, #drop-overlay, #toast, .no-print, button { display: none !important; }
+      body, main, #run-pane { background: #ffffff !important; color: #111111 !important; overflow: visible !important; }
+      .step-rail-line::before { background-color: #cccccc !important; }
+      pre, code { background: #f4f4f2 !important; color: #111111 !important; border: 1px solid #dddddd !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased">
@@ -201,10 +207,10 @@
     <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-black/50 backdrop-blur-xs hidden lg:hidden"></div>
 
     <!-- Sidebar -->
-    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 shrink-0 border-r border-hairline surface-rail flex flex-col transform -tranneutral-x-full lg:tranneutral-x-0 transition-transform duration-200 ease-out">
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 shrink-0 border-r border-hairline surface-rail flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
       <div class="p-3 border-b border-neutral-200 dark:border-[#262626] flex items-center gap-2">
         <div class="relative flex-1">
-          <i data-lucide="search" class="h-3.5 w-3.5 text-neutral-400 absolute left-2.5 top-1/2 -tranneutral-y-1/2 pointer-events-none"></i>
+          <i data-lucide="search" class="h-3.5 w-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input id="template-search" type="text" placeholder="Search runbooks… (/)" autocomplete="off" class="w-full h-9 pl-8 pr-3 text-xs rounded-lg border border-neutral-200 dark:border-[#303030] bg-[#f6f5f2] dark:bg-[#0e0e0e] focus:outline-none focus:ring-2 focus:ring-neutral-400/60" />
         </div>
         <button id="close-sidebar-btn" type="button" aria-label="Close sidebar" class="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg border border-neutral-200 dark:border-[#303030]">
@@ -260,11 +266,15 @@
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 id="active-title" class="text-lg sm:text-xl font-bold tracking-tight truncate">Open-Source Repo Release Checklist</h1>
-              <span id="active-source-badge" class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-neutral-100 text-indigo-700 dark:bg-[#1e1e1e] dark:text-amber-300 border border-neutral-300 dark:border-[#333333]">Template</span>
+              <span id="active-source-badge" class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-neutral-100 text-amber-700 dark:bg-[#1e1e1e] dark:text-amber-300 border border-neutral-300 dark:border-[#333333]">Template</span>
             </div>
             <p id="active-subtitle" class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">Ship clean releases with live variable substitution and step tracking.</p>
           </div>
-          <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <div class="flex items-center gap-2 shrink-0 flex-wrap no-print">
+            <button id="print-runbook-btn" type="button" onclick="window.print()" title="Print or save runbook as PDF" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-[#303030] bg-white dark:bg-[#141414] hover:bg-neutral-50 dark:hover:bg-neutral-800 px-2.5 text-xs font-medium transition">
+              <i data-lucide="printer" class="h-3.5 w-3.5"></i>
+              <span class="hidden sm:inline">Print</span>
+            </button>
             <button id="export-log-btn" type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-[#303030] bg-white dark:bg-[#141414] hover:bg-neutral-50 dark:hover:bg-neutral-800 px-2.5 text-xs font-medium transition">
               <i data-lucide="file-check-2" class="h-3.5 w-3.5"></i>
               <span>Export Log</span>
@@ -342,17 +352,18 @@
       <div class="p-5 overflow-y-auto scrollbar-thin space-y-5">
         <!-- Quick Downloads -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <button id="download-md-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-neutral-900 dark:border-neutral-200 hover:bg-neutral-100/40 dark:hover:bg-indigo-950/20 transition text-left">
+          <button id="download-md-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-amber-400 hover:bg-amber-500/5 dark:hover:bg-amber-500/10 transition text-left">
             <i data-lucide="file-text" class="h-4 w-4 text-neutral-500 dark:text-neutral-400"></i>
             <span class="text-xs font-semibold">Download .md</span>
             <span class="text-[11px] text-neutral-500 dark:text-neutral-400">Raw template source</span>
           </button>
-          <button id="download-json-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-neutral-900 dark:border-neutral-200 hover:bg-neutral-100/40 dark:hover:bg-indigo-950/20 transition text-left">
+          <button id="download-json-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-amber-400 hover:bg-amber-500/5 dark:hover:bg-amber-500/10 transition text-left">
             <i data-lucide="file-json" class="h-4 w-4 text-emerald-500"></i>
             <span class="text-xs font-semibold">Snapshot .rundock.json</span>
             <span class="text-[11px] text-neutral-500 dark:text-neutral-400">State + variables</span>
           </button>
-          <button id="download-log-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-neutral-900 dark:border-neutral-200 hover:bg-neutral-100/40 dark:hover:bg-indigo-950/20 transition text-left">
+          <button id="download-log-btn" type="button" class="flex flex-col items-start gap-1 rounded-md border border-neutral-200 dark:border-[#303030] p-3 hover:border-amber-500 dark:hover:border-amber-400 hover:bg-amber-500/5 dark:hover:bg-amber-500/10 transition text-left">
+
             <i data-lucide="clipboard-check" class="h-4 w-4 text-amber-500"></i>
             <span class="text-xs font-semibold">Completed Log .md</span>
             <span class="text-[11px] text-neutral-500 dark:text-neutral-400">Timestamped audit</span>
@@ -1208,7 +1219,7 @@ Utilities confirmed, meter photos archived, and locks tested.
 
         const focusBtn = document.getElementById('focus-mode-btn');
         if (state.focusMode) {
-          focusBtn.className = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-900 dark:border-neutral-200 bg-neutral-100 text-indigo-700 dark:bg-neutral-900 dark:bg-neutral-100/20 dark:text-amber-300 px-2.5 text-xs font-medium transition whitespace-nowrap';
+          focusBtn.className = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-600/60 dark:border-amber-400/60 bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300 px-2.5 text-xs font-medium transition whitespace-nowrap';
         } else {
           focusBtn.className = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-[#303030] px-2.5 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 transition whitespace-nowrap';
         }
@@ -1455,10 +1466,10 @@ Utilities confirmed, meter photos archived, and locks tested.
         const sb = document.getElementById('sidebar');
         const bd = document.getElementById('sidebar-backdrop');
         if (open) {
-          sb.classList.remove('-tranneutral-x-full');
+          sb.classList.remove('-translate-x-full');
           bd.classList.remove('hidden');
         } else {
-          sb.classList.add('-tranneutral-x-full');
+          sb.classList.add('-translate-x-full');
           bd.classList.add('hidden');
         }
       }
