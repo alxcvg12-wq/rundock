@@ -128,9 +128,11 @@
     .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
     .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
     @media print {
-      header, #sidebar, #sidebar-backdrop, #editor-pane, #drop-overlay, #toast, .no-print, button { display: none !important; }
-      body, main, #run-pane { background: #ffffff !important; color: #111111 !important; overflow: visible !important; }
+      header, #sidebar, #sidebar-backdrop, #editor-pane, #drop-overlay, #toast-container, .no-print, button { display: none !important; }
+      body, main, #run-pane, .surface-canvas, .surface-panel, article { background: #ffffff !important; color: #111111 !important; overflow: visible !important; border-color: #d4d4d4 !important; }
+      article { break-inside: avoid; }
       .step-rail-line::before { background-color: #cccccc !important; }
+      .var-pill-filled, .var-pill-empty { color: #111111 !important; background: #f0f0ed !important; border-bottom-color: #666666 !important; }
       pre, code { background: #f4f4f2 !important; color: #111111 !important; border: 1px solid #dddddd !important; }
     }
   </style>
@@ -204,7 +206,7 @@
   <div class="flex flex-1 min-h-0 relative">
 
     <!-- Sidebar Backdrop (mobile) -->
-    <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-black/50 backdrop-blur-xs hidden lg:hidden"></div>
+    <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-black/50 backdrop-blur-sm hidden lg:hidden"></div>
 
     <!-- Sidebar -->
     <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 shrink-0 border-r border-hairline surface-rail flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
@@ -296,7 +298,7 @@
             </div>
           </div>
           <div class="h-1 w-full rounded-none bg-neutral-200 dark:bg-[#1e1e1e] overflow-hidden">
-            <div id="progress-bar" class="h-full transition-all duration-300" style="width:0%;background:var(--accent)" style="width: 0%"></div>
+            <div id="progress-bar" class="h-full transition-all duration-300" style="width:0%;background:var(--accent)"></div>
           </div>
         </div>
       </section>
@@ -337,7 +339,7 @@
   </div>
 
   <!-- Share / Export & Open Source Modal -->
-  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
     <div class="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-lg border border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#141414] shadow-2xl overflow-hidden">
       <div class="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-[#262626]">
         <div>
@@ -410,7 +412,7 @@
   </div>
 
   <!-- Paste Markdown Modal -->
-  <div id="paste-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+  <div id="paste-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
     <div class="w-full max-w-xl rounded-lg border border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#141414] shadow-2xl overflow-hidden">
       <div class="flex items-center justify-between px-5 py-4 border-b border-neutral-200 dark:border-[#262626]">
         <h2 class="text-base font-bold">Paste Markdown Runbook</h2>
@@ -436,7 +438,7 @@
   </div>
 
   <!-- Reset Confirmation Modal -->
-  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
     <div class="w-full max-w-sm rounded-lg border border-neutral-200 dark:border-[#262626] bg-white dark:bg-[#141414] shadow-2xl p-5">
       <div class="flex items-start gap-3">
         <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
@@ -670,8 +672,8 @@ Utilities confirmed, meter photos archived, and locks tested.
           .replace(/'/g, '&#39;');
       }
 
-      function escapeRegExp(str) {
-        return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      function slugify(str) {
+        return String(str ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'runbook';
       }
 
       function sanitizeUrl(rawUrl) {
@@ -795,9 +797,9 @@ Utilities confirmed, meter photos archived, and locks tested.
       function renderVariablePill(name, vars) {
         const val = vars[name];
         if (val !== undefined && String(val).trim() !== '') {
-          return `<span class="var-pill-filled inline-flex items-center px-1.5 py-0.2 rounded font-mono text-[0.9em]" title="Variable: {{${escapeHtml(name)}}}">${escapeHtml(val)}</span>`;
+          return `<span class="var-pill-filled inline-flex items-center px-1.5 rounded font-mono text-[0.9em]" title="Variable: {{${escapeHtml(name)}}}">${escapeHtml(val)}</span>`;
         }
-        return `<span class="var-pill-empty inline-flex items-center px-1.5 py-0.2 rounded font-mono text-[0.9em]" title="Set variable {{${escapeHtml(name)}}} above">{{${escapeHtml(name)}}}</span>`;
+        return `<span class="var-pill-empty inline-flex items-center px-1.5 rounded font-mono text-[0.9em]" title="Set variable {{${escapeHtml(name)}}} above">{{${escapeHtml(name)}}}</span>`;
       }
 
       function parseRunbook(markdown) {
@@ -1016,7 +1018,10 @@ Utilities confirmed, meter photos archived, and locks tested.
       }
 
       function applyTheme() {
-        document.documentElement.classList.toggle('dark', state.theme === 'dark');
+        const isDark = state.theme === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', isDark ? '#121110' : '#efece4');
       }
 
       // ---- Toast Notifications ----
@@ -1068,7 +1073,7 @@ Utilities confirmed, meter photos archived, and locks tested.
                     <span class="text-[10px] font-mono shrink-0 ${done === parsed.totalSteps && parsed.totalSteps > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-400'}">${done}/${parsed.totalSteps}</span>
                   </div>
                   <div class="mt-0.5 flex items-center gap-1.5">
-                    <span class="text-[10px] font-medium px-1.5 py-0.2 rounded bg-neutral-200/70 dark:bg-[#1e1e1e] text-neutral-600 dark:text-neutral-400">${escapeHtml(tpl.category)}</span>
+                    <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-neutral-200/70 dark:bg-[#1e1e1e] text-neutral-600 dark:text-neutral-400">${escapeHtml(tpl.category)}</span>
                     <span class="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">${escapeHtml(tpl.subtitle)}</span>
                   </div>
                 </button>`;
@@ -1194,9 +1199,11 @@ Utilities confirmed, meter photos archived, and locks tested.
       function renderWorkspaceModes() {
         document.querySelectorAll('.mode-btn').forEach((btn) => {
           const active = btn.dataset.mode === state.mode;
-          btn.className = `mode-btn px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap ${
+          const isMobile = Boolean(btn.closest('.md\\:hidden'));
+          const pad = isMobile ? 'py-1' : 'px-3 py-1.5';
+          btn.className = `mode-btn ${pad} text-xs font-medium rounded-md transition whitespace-nowrap ${
             active
-              ? 'bg-white dark:bg-[#0e0e0e] text-neutral-900 dark:text-white shadow-xs'
+              ? 'bg-white dark:bg-[#0e0e0e] text-neutral-900 dark:text-white shadow-sm'
               : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
           }`;
         });
@@ -1343,15 +1350,15 @@ Utilities confirmed, meter photos archived, and locks tested.
             }
 
             if (item.type === 'bullet') {
-              return `<div class="flex items-start gap-2 text-sm text-neutral-600 dark:text-neutral-300 pl-2"><span class="text-neutral-500 dark:text-neutral-400 mt-1.5 h-1.5 w-1.5 rounded-full bg-neutral-900 dark:bg-neutral-100 shrink-0"></span><div class="min-w-0">${renderInlineMarkdown(item.raw, vars, true)}</div></div>`;
+              return `<div class="relative z-10 surface-panel flex items-start gap-2.5 px-4 py-2.5 border-b border-hairline last:border-b-0 text-sm text-neutral-600 dark:text-neutral-300"><span class="mt-2 h-1.5 w-1.5 rounded-full bg-neutral-400 dark:bg-neutral-500 shrink-0"></span><div class="min-w-0 max-w-[72ch]">${renderInlineMarkdown(item.raw, vars, true)}</div></div>`;
             }
 
-            return `<p class="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">${renderInlineMarkdown(item.raw, vars, true)}</p>`;
+            return `<p class="relative z-10 surface-panel px-4 py-2.5 border-b border-hairline last:border-b-0 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed max-w-none">${renderInlineMarkdown(item.raw, vars, true)}</p>`;
           }).join('');
 
           return `
             <article class="rounded-md border border-hairline surface-panel overflow-hidden transition ${dimSection ? 'opacity-45' : ''}">
-              <button type="button" data-toggle-section="${escapeHtml(sec.id)}" class="w-full flex items-center justify-between gap-3 px-4 py-3 text-left border-b border-hairline hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition">
+              <button type="button" data-toggle-section="${escapeHtml(sec.id)}" aria-expanded="${!isCollapsed}" class="w-full flex items-center justify-between gap-3 px-4 py-3 text-left ${isCollapsed ? '' : 'border-b border-hairline'} hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="h-3.5 w-3.5 text-muted shrink-0"></i>
                   <h2 class="text-[14px] font-semibold tracking-tight truncate">${renderInlineMarkdown(sec.title, vars, true)}</h2>
@@ -1425,7 +1432,7 @@ Utilities confirmed, meter photos archived, and locks tested.
 
       function buildBadgeSnippet() {
         const active = getActiveRunbook();
-        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'runbook';
+        const slug = slugify(active.title);
         return `[![Run in RunDock](https://img.shields.io/badge/run_in-rundock-171717?style=flat-square&logo=markdown)](https://github.com/alxcvg12-wq/rundock#${slug})`;
       }
 
@@ -1710,7 +1717,7 @@ Utilities confirmed, meter photos archived, and locks tested.
         const copyBtn = e.target.closest('[data-copy-code]');
         if (copyBtn) {
           const codeId = copyBtn.dataset.copyCode;
-          const wrapper = copyBtn.closest('div.rounded-md');
+          const wrapper = copyBtn.closest('.surface-code');
           const pre = wrapper ? wrapper.querySelector('pre[data-code-raw]') : null;
           const textToCopy = pre ? pre.getAttribute('data-code-raw') : '';
           safeCopyText(textToCopy, () => {
@@ -1734,6 +1741,15 @@ Utilities confirmed, meter photos archived, and locks tested.
 
       document.querySelectorAll('[data-close-modal]').forEach((btn) => {
         btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+      });
+
+      ['share-modal', 'paste-modal', 'reset-modal'].forEach((id) => {
+        const modal = document.getElementById(id);
+        if (modal) {
+          modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal(id);
+          });
+        }
       });
 
       document.getElementById('confirm-reset-btn').addEventListener('click', () => {
@@ -1767,14 +1783,14 @@ Utilities confirmed, meter photos archived, and locks tested.
 
       document.getElementById('download-md-btn').addEventListener('click', () => {
         const active = getActiveRunbook();
-        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'runbook';
+        const slug = slugify(active.title);
         triggerDownload(`${slug}.md`, active.markdown, 'text/markdown;charset=utf-8');
         showToast(`Downloaded ${slug}.md`, 'success');
       });
 
       document.getElementById('download-json-btn').addEventListener('click', () => {
         const active = getActiveRunbook();
-        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'runbook';
+        const slug = slugify(active.title);
         const payload = JSON.stringify({
           schema: 'rundock.snapshot.v1',
           exportedAt: new Date().toISOString(),
@@ -1790,7 +1806,7 @@ Utilities confirmed, meter photos archived, and locks tested.
 
       document.getElementById('download-log-btn').addEventListener('click', () => {
         const active = getActiveRunbook();
-        const slug = String(active.title).toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'runbook';
+        const slug = slugify(active.title);
         triggerDownload(`${slug}-completed-log.md`, buildCompletedLogMarkdown(), 'text/markdown;charset=utf-8');
         showToast('Downloaded completed execution log', 'success');
       });
@@ -1839,6 +1855,7 @@ Utilities confirmed, meter photos archived, and locks tested.
 
         if (e.key === 'Escape') {
           ['share-modal', 'paste-modal', 'reset-modal'].forEach(closeModal);
+          toggleSidebarMobile(false);
           if (document.activeElement === document.getElementById('template-search')) {
             document.getElementById('template-search').blur();
           }
@@ -1848,12 +1865,15 @@ Utilities confirmed, meter photos archived, and locks tested.
         if (e.key === '/' && !isTyping) {
           e.preventDefault();
           const searchEl = document.getElementById('template-search');
-          toggleSidebarMobile(true);
+          if (window.innerWidth < 1024) toggleSidebarMobile(true);
           searchEl.focus();
           return;
         }
 
         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          const modalOpen = ['share-modal', 'paste-modal', 'reset-modal']
+            .some((id) => !document.getElementById(id).classList.contains('hidden'));
+          if (modalOpen) return;
           e.preventDefault();
           const active = getActiveRunbook();
           const parsed = parseRunbook(active.markdown);

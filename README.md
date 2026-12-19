@@ -7,7 +7,7 @@ Local-first interactive Markdown runbook and checklist runner. Drop in any `.md`
 ## Features
 - **Live variable substitution:** Edit `{{VARIABLE_NAME}}` once and watch every prose snippet, link, and code block update in real time.
 - **Interactive execution:** Collapsible sections, progress bars, Focus Mode (`Crosshair`), one-click copy of interpolated commands, and keyboard shortcuts (`/` search, `Ctrl/⌘+Enter` complete next step).
-- **Dual mode & local persistence:** Switch between Run, Split, and Markdown modes. Drag and drop `.md` or `.rundock.json` files. State persists in `localStorage`.
+- **Dual mode & local persistence:** Switch between Run, Split, and Markdown modes. Drag and drop `.md` or `.rundock.json` files. Print or save interpolated runbooks as PDF. State persists in `localStorage`.
 - **5 built-in starter templates:** Open-Source Release, New Laptop Setup, Freelance Client Onboarding, Production Incident Triage, and Apartment Move Checklist.
 
 ## Quick Start
